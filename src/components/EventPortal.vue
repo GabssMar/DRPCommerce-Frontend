@@ -59,7 +59,7 @@ const statusFor = (event) => {
         Lançamentos limitados
       </p>
       <h1 class="ds-title">
-        Hypebeast Waiting Room Portal
+        Drops
       </h1>
       <p class="ds-text-secondary">
         Acompanhe os cronômetros, garanta sua vaga na fila prioritária e compre unidades de tiragem limitada.
