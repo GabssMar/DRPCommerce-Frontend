@@ -89,6 +89,22 @@
 }
 .ds-card--flush > .ds-card__media--product { border: none; }
 
+/* Card de produto da vitrine (ds-grid--products): compacto para 5 por linha.
+   Foto quadrada centralizada; nome e preço sempre visíveis sem rolar. */
+.ds-card--product { padding: var(--ds-space-4); }
+.ds-card--product > .ds-card__media--product { object-position: center; }
+.ds-card--product > .ds-card__header { flex-wrap: wrap; align-items: flex-start; gap: var(--ds-space-2); }
+.ds-card--product .ds-card__title { font-size: var(--ds-text-lg); overflow-wrap: anywhere; }
+.ds-card--product .ds-card__desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ds-card--product .ds-stat__value { font-size: var(--ds-text-xl); flex-wrap: wrap; }
+.ds-card--product > .ds-card__footer { padding-top: var(--ds-space-3); }
+
 /* Miniatura (lista de itens, sacola). Combine com --product. */
 .ds-card__media--thumb {
   flex: none;

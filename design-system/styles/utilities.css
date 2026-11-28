@@ -80,6 +80,14 @@
 .ds-grid--3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .ds-grid--sidebar { grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); }
 
+/* Vitrine de produtos: 5 por linha no desktop, colunas fixas (um produto sozinho
+   não estica até a largura toda). minmax(0, …): título longo não estoura a coluna. */
+.ds-grid--products { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--ds-space-4); }
+@media (max-width: 1280px) { .ds-grid--products { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1024px) { .ds-grid--products { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 768px)  { .ds-grid--products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-3); } }
+@media (max-width: 400px)  { .ds-grid--products { grid-template-columns: minmax(0, 1fr); } }
+
 @media (max-width: 1024px) {
   /* minmax(0, …): conteúdo largo não estoura a coluna (sem scroll horizontal em 360px). */
   .ds-grid--sidebar { grid-template-columns: minmax(0, 1fr); }

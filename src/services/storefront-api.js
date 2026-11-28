@@ -21,7 +21,8 @@ export const SORTS = [
   { value: 'newest', label: 'Novidades' },
 ];
 export const DEFAULT_SORT = 'name';
-export const SHOWCASE_PAGE_SIZE = 12;
+// 20 fecha linhas inteiras na vitrine com 5, 4 e 2 colunas (ds-grid--products).
+export const SHOWCASE_PAGE_SIZE = 20;
 
 /** @returns {Promise<{ items: object[], total: number, page: number, pageSize: number, pages: number }>} */
 export const searchProducts = async ({ term, categoryId, sort = DEFAULT_SORT, inStock, page = 1, pageSize = SHOWCASE_PAGE_SIZE } = {}) =>
