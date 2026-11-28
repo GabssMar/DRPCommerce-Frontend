@@ -24,7 +24,7 @@ const props = defineProps({
 const emit = defineEmits(['select-product']);
 
 const LOW_STOCK = 5;
-const SKELETON_CARDS = 6;
+const SKELETON_CARDS = 10;
 const SORT_VALUES = SORTS.map((s) => s.value);
 
 const { addToBag, hasProduct } = useBag();
@@ -276,7 +276,7 @@ const quickAdd = useAction(async (product) => {
       <div :aria-busy="results.isLoading.value || results.isRefreshing.value">
         <div
           v-if="results.isLoading.value"
-          class="ds-grid ds-grid--3"
+          class="ds-grid ds-grid--products"
         >
           <p
             class="ds-sr-only"
@@ -287,10 +287,10 @@ const quickAdd = useAction(async (product) => {
           <article
             v-for="n in SKELETON_CARDS"
             :key="n"
-            class="ds-card ds-stack--4"
+            class="ds-card ds-card--product ds-stack--3"
             aria-hidden="true"
           >
-            <div class="ds-card__media ds-skeleton" />
+            <div class="ds-card__media ds-card__media--product ds-skeleton" />
             <div class="ds-skeleton ds-skeleton--title" />
             <div class="ds-skeleton ds-skeleton--text" />
             <div class="ds-skeleton ds-skeleton--text ds-skeleton--short" />
@@ -342,11 +342,11 @@ const quickAdd = useAction(async (product) => {
           v-else
           class="ds-stack--6"
         >
-          <div class="ds-grid ds-grid--3">
+          <div class="ds-grid ds-grid--products">
             <article
               v-for="product in products"
               :key="product.id"
-              class="ds-card ds-card--interactive ds-animate-in ds-stack--4"
+              class="ds-card ds-card--product ds-card--interactive ds-animate-in ds-stack--3"
               @click="emit('select-product', product.slug)"
             >
               <img
@@ -355,6 +355,7 @@ const quickAdd = useAction(async (product) => {
                 :src="productImage(product)"
                 :alt="product.name"
                 loading="lazy"
+                decoding="async"
               >
               <div
                 v-else
@@ -389,7 +390,7 @@ const quickAdd = useAction(async (product) => {
                 >{{ stockBadge(product).label }}</span>
               </header>
 
-              <p class="ds-text-sm ds-text-secondary">
+              <p class="ds-card__desc ds-text-sm ds-text-secondary">
                 {{ product.description }}
               </p>
 
