@@ -1,9 +1,10 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { AlertCircle, ArrowLeft, ImageOff, Plus, Trash2 } from '@lucide/vue';
+import { AlertCircle, ArrowLeft, ImageOff, Plus } from '@lucide/vue';
 import { useAsync, useAction } from '../../composables/useAsync';
 import { href, navigate } from '../../router';
 import { admin, listEventCoupons, listEventVariants, setDropStatus } from '../../services/admin-api';
+import { associateCatalogProduct, freeStockOf, isSellable, listDropCatalog } from '../../services/drop-catalog-api';
 import { currentEnterpriseId } from '../../services/session';
 import { COUPON_TYPE, DROP_EVENT_STATUS, options } from '../../services/status';
 import { brl, formatDate, formatNumber, fromLocalInput, toLocalInput } from '../../services/format';
@@ -14,54 +15,59 @@ import StatusBadge from '../ui/StatusBadge.vue';
 import StepsBar from '../ui/StepsBar.vue';
 
 // E2 · Editor de drop. Rotas: POST drop-events/add · PUT drop-events/update (fase =
-// dropEventStatusId, objeto inteiro) · drop-products add-range/update-range/delete-range ·
-// drop-coupons add/update/delete · GET products/get-all (produto base).
+// dropEventStatusId, objeto inteiro) · drop-coupons add/update/delete.
+//
+// Produtos (task 44): o evento só vende produtos do CATÁLOGO DO DROP, associados por
+// POST drop-catalog/products/{id}/events (aloca todo o saldo livre). O back trata
+// evento público ou fora do rascunho como publicado e exige um produto associado
+// (DropCatalog.ProductsRequired), então o drop nasce oculto, recebe o produto e só
+// depois fica visível.
 const props = defineProps({ params: { type: Object, default: () => ({}) } });
 
 const eventId = computed(() => Number(props.params.id) || null);
 const isNew = computed(() => !eventId.value);
 
 const data = useAsync(async () => {
-  const products = await admin.products.getAll();
-  if (isNew.value) return { event: null, variants: [], coupons: [], products };
-  const [event, variants, coupons] = await Promise.all([
+  const [catalog, storeProducts] = await Promise.all([listDropCatalog(), admin.products.getAll()]);
+  if (isNew.value) return { event: null, participations: [], coupons: [], catalog, storeProducts };
+  const [event, participations, coupons] = await Promise.all([
     admin.dropEvents.getById(eventId.value), listEventVariants(eventId.value), listEventCoupons(eventId.value),
   ]);
-  return { event, variants, coupons, products };
+  return { event, participations, coupons, catalog, storeProducts };
 });
 
 const event = computed(() => data.data.value?.event ?? null);
-const products = computed(() => (data.data.value?.products ?? []).filter((p) => !p.isDeleted));
+const catalog = computed(() => data.data.value?.catalog ?? []);
+const participations = computed(() => data.data.value?.participations ?? []);
+// Produtos que podem entrar num drop agora: do catálogo do Drop, importados e com saldo.
+const available = computed(() => catalog.value.filter((c) => isSellable(c) && freeStockOf(c) > 0));
+const catalogById = (id) => catalog.value.find((c) => c.id === id) ?? null;
 
 // ------------------------------------------------------------- formulário ---
 const HOUR = 3600e3;
 const blank = () => {
   const start = Math.ceil((Date.now() + 7 * 24 * HOUR) / HOUR) * HOUR;
   return {
-    name: '', slug: '', productId: '', price: '', description: '', coverImageUrl: '', bannerImageUrl: '',
-    requiresRegistration: true, isPublic: true,
+    name: '', slug: '', catalogProductId: '', maxPerCustomer: 1, price: '', description: '', coverImageUrl: '', bannerImageUrl: '',
+    requiresRegistration: true, isPublic: false,
     registrationStartsAt: toLocalInput(Date.now() + HOUR), registrationEndsAt: toLocalInput(start - 24 * HOUR),
     queueOpensAt: toLocalInput(start - 0.25 * HOUR), dropStartsAt: toLocalInput(start), dropEndsAt: toLocalInput(start + 2 * HOUR),
   };
 };
 const form = reactive(blank());
-const variants = ref([]);
-const removedVariantIds = ref([]);
 const slugTouched = ref(false);
 
 watch(() => data.data.value, (value) => {
   if (!value) return;
   const e = value.event;
   Object.assign(form, e ? {
-    name: e.name, slug: e.slug, productId: e.productId, price: e.price, description: e.description,
+    name: e.name, slug: e.slug, catalogProductId: '', maxPerCustomer: 1, price: e.price, description: e.description,
     coverImageUrl: e.coverImageUrl, bannerImageUrl: e.bannerImageUrl,
     requiresRegistration: e.requiresRegistration, isPublic: e.isPublic,
     registrationStartsAt: toLocalInput(e.registrationStartsAt), registrationEndsAt: toLocalInput(e.registrationEndsAt),
     queueOpensAt: toLocalInput(e.queueOpensAt), dropStartsAt: toLocalInput(e.dropStartsAt), dropEndsAt: toLocalInput(e.dropEndsAt),
   } : blank());
   slugTouched.value = Boolean(e);
-  variants.value = value.variants.map((v) => ({ ...v }));
-  removedVariantIds.value = [];
 }, { immediate: true });
 
 const slugify = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -69,9 +75,16 @@ watch(() => form.name, (name) => {
   if (!slugTouched.value) form.slug = slugify(name);
 });
 
-const baseProduct = computed(() => products.value.find((p) => p.id === Number(form.productId)) ?? null);
-watch(baseProduct, (p) => {
-  if (p && !form.coverImageUrl) form.coverImageUrl = p.imageUrls?.split(',')[0] ?? '';
+// Produto escolhido na criação. Nome, descrição, preço e capa vêm dele quando vazios.
+const chosen = computed(() => catalogById(Number(form.catalogProductId)));
+const lowestPrice = (product) => Math.min(...product.variants.map((v) => v.price));
+watch(chosen, (c) => {
+  if (!c) return;
+  if (!form.name) form.name = c.name;
+  if (!form.description) form.description = c.description;
+  if (!form.price) form.price = lowestPrice(c);
+  const origin = (data.data.value?.storeProducts ?? []).find((p) => p.id === c.storeProductId);
+  if (!form.coverImageUrl && origin?.imageUrls) form.coverImageUrl = origin.imageUrls.split(',')[0];
 });
 
 // Ordem da agenda: inscrição → fila → início → fim.
@@ -84,26 +97,39 @@ const scheduleError = computed(() => {
   return '';
 });
 
-const allocated = computed(() => variants.value.reduce((s, v) => s + (Number(v.unitsAllocated) || 0), 0));
+// Só participações do catálogo do Drop contam para publicar (as antigas, sem
+// catalogProductId, foram gravadas pelo CRUD e o back ignora).
+const linked = computed(() => participations.value.filter((p) => p.catalogProductId != null && p.isActive));
+const hasProduct = computed(() => linked.value.length > 0);
+const allocated = computed(() => (isNew.value
+  ? (chosen.value ? freeStockOf(chosen.value) : 0)
+  : linked.value.reduce((sum, p) => sum + (Number(p.unitsAllocated) || 0), 0)));
 
-const addVariant = () => {
-  variants.value.push({ id: null, sku: `${form.slug.slice(0, 8).toUpperCase() || 'DROP'}-${variants.value.length + 1}`, unitsAllocated: 0, unitsSold: 0, maxPerCustomer: 1 });
-};
-const removeVariant = (index) => {
-  const [removed] = variants.value.splice(index, 1);
-  if (removed.id) removedVariantIds.value.push(removed.id);
-};
+// Uma linha por produto do catálogo (o seed antigo tem uma participação por SKU).
+const productRows = computed(() => {
+  const groups = new Map();
+  participations.value.forEach((p) => {
+    const key = p.catalogProductId ?? `legacy-${p.id}`;
+    const row = groups.get(key) ?? {
+      key, product: catalogById(p.catalogProductId), legacy: p.catalogProductId == null, sku: p.sku,
+      allocated: 0, sold: 0, maxPerCustomer: p.maxPerCustomer,
+    };
+    row.allocated += Number(p.unitsAllocated) || 0;
+    row.sold += Number(p.unitsSold) || 0;
+    groups.set(key, row);
+  });
+  return [...groups.values()];
+});
 
-const eventPayload = () => {
+const eventPayload = (overrides = {}) => {
   const base = event.value ?? {
     enterpriseId: currentEnterpriseId(), dropEventStatusId: 1, unitsReserved: 0, unitsSold: 0,
-    effectiveAppearanceRevisionId: null,
+    effectiveAppearanceRevisionId: null, productId: null,
   };
   return {
     ...base,
     name: form.name.trim(),
     slug: form.slug.trim(),
-    productId: Number(form.productId),
     price: Number(form.price),
     description: form.description.trim(),
     coverImageUrl: form.coverImageUrl.trim(),
@@ -116,32 +142,54 @@ const eventPayload = () => {
     queueOpensAt: fromLocalInput(form.queueOpensAt),
     dropStartsAt: fromLocalInput(form.dropStartsAt),
     dropEndsAt: fromLocalInput(form.dropEndsAt),
-    totalUnitsAvailable: allocated.value,
+    // O back exige total positivo: sem participação ainda, mantém o que o evento tinha.
+    totalUnitsAvailable: allocated.value || base.totalUnitsAvailable,
+    ...overrides,
   };
 };
 
+const created = ref(null);
 const save = useAction(async () => {
   if (scheduleError.value) throw new Error(scheduleError.value);
   if (!form.coverImageUrl.trim()) throw new Error('Informe a imagem de capa do drop.');
-  const payload = eventPayload();
-  const saved = isNew.value ? await admin.dropEvents.add(payload) : await admin.dropEvents.update(payload);
-  const toVariant = (v) => ({
-    ...v,
-    dropEventId: saved.id,
-    productId: saved.productId,
-    sku: v.sku.trim(),
-    unitsAllocated: Number(v.unitsAllocated) || 0,
-    maxPerCustomer: Number(v.maxPerCustomer) || 1,
-    price: saved.price,
-    isActive: v.isActive ?? true,
-  });
-  const fresh = variants.value.filter((v) => !v.id);
-  const existing = variants.value.filter((v) => v.id);
-  if (fresh.length) await admin.dropProducts.addRange(fresh.map(toVariant));
-  if (existing.length) await admin.dropProducts.updateRange(existing.map(toVariant));
-  if (removedVariantIds.value.length) await admin.dropProducts.removeRange(removedVariantIds.value);
-  if (isNew.value) navigate(`/admin/drops/${saved.id}`);
-  else await data.reload();
+  if (!isNew.value) {
+    if (form.isPublic && !hasProduct.value) throw new Error('Ponha um produto do catálogo do Drop no evento antes de deixá-lo visível no portal.');
+    await admin.dropEvents.update(eventPayload());
+    await data.reload();
+    return;
+  }
+  const product = chosen.value;
+  if (!product) throw new Error('Escolha o produto do catálogo do Drop.');
+  if (!(Number(form.maxPerCustomer) >= 1)) throw new Error('O limite por cliente precisa ser pelo menos 1.');
+  // 1. Nasce oculto: público sem produto conta como publicado e o back recusa.
+  // Se a associação falhar, a nova tentativa reaproveita o evento já criado.
+  const saved = created.value
+    ? await admin.dropEvents.update(eventPayload({ id: created.value.id, isPublic: false }))
+    : await admin.dropEvents.add(eventPayload({ isPublic: false }));
+  created.value = saved;
+  // 2. Recebe o produto (todo o saldo livre). 3. Só então fica visível, se pedido.
+  await associateCatalogProduct(product.id, { dropEventId: saved.id, maxPerCustomer: Number(form.maxPerCustomer) });
+  if (form.isPublic) await admin.dropEvents.patch(saved, { isPublic: true });
+  navigate(`/admin/drops/${saved.id}`);
+});
+
+// Mais um produto num drop que já existe.
+const adding = reactive({ catalogProductId: '', maxPerCustomer: 1 });
+const addable = computed(() => {
+  const taken = new Set(linked.value.map((p) => p.catalogProductId));
+  return available.value.filter((c) => !taken.has(c.id));
+});
+const addProduct = useAction(async () => {
+  if (!adding.catalogProductId) throw new Error('Escolha o produto.');
+  if (!(Number(adding.maxPerCustomer) >= 1)) throw new Error('O limite por cliente precisa ser pelo menos 1.');
+  await associateCatalogProduct(Number(adding.catalogProductId), { dropEventId: eventId.value, maxPerCustomer: Number(adding.maxPerCustomer) });
+  Object.assign(adding, { catalogProductId: '', maxPerCustomer: 1 });
+  const [fresh, participationsNow] = await Promise.all([admin.dropEvents.getById(eventId.value), listEventVariants(eventId.value)]);
+  // Mantém o total do evento igual ao saldo alocado nas participações.
+  const total = participationsNow.filter((p) => p.catalogProductId != null && p.isActive)
+    .reduce((sum, p) => sum + (Number(p.unitsAllocated) || 0), 0);
+  if (total && total !== fresh.totalUnitsAvailable) await admin.dropEvents.patch(fresh, { totalUnitsAvailable: total });
+  await data.reload();
 });
 
 // ------------------------------------------------------------------ fases ---
@@ -160,7 +208,12 @@ const nextPhase = computed(() => {
   if (step?.to === 2 && !event.value.requiresRegistration) return { to: 3, label: 'Publicar' };
   return step ?? null;
 });
+// Sair do rascunho publica o evento: o back exige produto do catálogo do Drop.
+const advanceBlocked = computed(() => (event.value?.dropEventStatusId === 1 && !hasProduct.value
+  ? 'Ponha um produto do catálogo do Drop neste evento antes de publicá-lo.'
+  : ''));
 const advance = useAction(async () => {
+  if (advanceBlocked.value) throw new Error(advanceBlocked.value);
   await setDropStatus(event.value, nextPhase.value.to);
   await data.reload();
 });
@@ -258,7 +311,8 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
               v-if="nextPhase"
               type="button"
               class="ds-btn ds-btn--secondary"
-              :disabled="advance.isPending.value"
+              :disabled="advance.isPending.value || Boolean(advanceBlocked)"
+              :title="advanceBlocked || undefined"
               @click="advance.run()"
             >
               {{ nextPhase.label }}
@@ -353,31 +407,42 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
                   class="ds-hint"
                 >Endereço do drop: /drops/{{ form.slug || 'slug' }}</span>
               </div>
-              <div class="ds-field">
+              <div
+                v-if="isNew"
+                class="ds-field"
+              >
                 <label
                   class="ds-label"
                   for="d-product"
-                >Produto base (Store)</label>
+                >Produto (catálogo do Drop)</label>
                 <select
                   id="d-product"
-                  v-model.number="form.productId"
+                  v-model.number="form.catalogProductId"
                   class="ds-input"
                   required
+                  aria-describedby="d-product-hint"
                 >
                   <option
                     value=""
                     disabled
                   >
-                    Selecione
+                    {{ available.length ? 'Selecione' : 'Nenhum produto disponível no Drop' }}
                   </option>
                   <option
-                    v-for="p in products"
-                    :key="p.id"
-                    :value="p.id"
+                    v-for="c in available"
+                    :key="c.id"
+                    :value="c.id"
                   >
-                    {{ p.name }} · SKU {{ p.sku }}
+                    {{ c.name }} · {{ formatNumber(freeStockOf(c)) }} un.
                   </option>
                 </select>
+                <span
+                  id="d-product-hint"
+                  class="ds-hint"
+                >
+                  Produtos da vitrine entram aqui depois de transferidos.
+                  <a :href="href('/admin/drops/catalogo')">Ver o catálogo do Drop</a>
+                </span>
               </div>
               <div class="ds-field">
                 <label
@@ -397,7 +462,7 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
                 <span
                   id="d-price-hint"
                   class="ds-hint"
-                >{{ baseProduct ? `Preço de vitrine: ${brl(baseProduct.price)}` : 'Escolha o produto base.' }}</span>
+                >{{ chosen ? `Menor preço no catálogo do Drop: ${brl(lowestPrice(chosen))}` : 'Preço exibido no portal do drop.' }}</span>
               </div>
             </div>
             <div class="ds-field">
@@ -482,10 +547,19 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
                 <input
                   v-model="form.isPublic"
                   type="checkbox"
+                  :disabled="!isNew && !hasProduct && !form.isPublic"
+                  aria-describedby="d-public-hint"
                 >
                 Visível no portal
               </label>
             </div>
+            <span
+              id="d-public-hint"
+              class="ds-hint"
+            >
+              <template v-if="isNew">O drop é criado oculto, recebe o produto e só então fica visível.</template>
+              <template v-else-if="!hasProduct">Para ficar visível, o drop precisa de um produto do catálogo do Drop.</template>
+            </span>
             <div class="ds-grid ds-grid--2">
               <div class="ds-field">
                 <label
@@ -573,118 +647,178 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
           <article class="ds-card ds-card--flush">
             <header class="ds-card__header">
               <h2 class="ds-card__title">
-                Estoque alocado
+                Produtos do drop
               </h2>
-              <button
-                type="button"
-                class="ds-btn ds-btn--ghost ds-btn--sm"
-                @click="addVariant"
-              >
-                <Plus
-                  class="ds-btn__icon"
-                  :size="16"
-                  :stroke-width="1.5"
-                  aria-hidden="true"
-                />
-                Variante
-              </button>
             </header>
-            <div class="ds-table-scroll">
-              <table class="ds-table">
-                <caption class="ds-sr-only">
-                  Unidades alocadas por variante
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">
-                      Variante (SKU)
-                    </th>
-                    <th
-                      scope="col"
-                      class="ds-table__th--numeric"
-                    >
-                      Alocado
-                    </th>
-                    <th
-                      scope="col"
-                      class="ds-table__th--numeric"
-                    >
-                      Máx./cliente
-                    </th>
-                    <th scope="col">
-                      <span class="ds-sr-only">Remover</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr
-                    v-for="(v, index) in variants"
-                    :key="v.id ?? `new-${index}`"
-                  >
-                    <td>
-                      <input
-                        v-model="v.sku"
-                        class="ds-input ds-mono"
-                        :aria-label="`SKU da variante ${index + 1}`"
-                      >
-                    </td>
-                    <td class="ds-table__td--numeric">
-                      <input
-                        v-model.number="v.unitsAllocated"
-                        class="ds-input ds-numeric ds-text-right"
-                        type="number"
-                        :min="v.unitsSold"
-                        :aria-label="`Unidades alocadas de ${v.sku}`"
-                      >
-                    </td>
-                    <td class="ds-table__td--numeric">
-                      <input
-                        v-model.number="v.maxPerCustomer"
-                        class="ds-input ds-numeric ds-text-right"
-                        type="number"
-                        min="1"
-                        :aria-label="`Máximo por cliente de ${v.sku}`"
-                      >
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        class="ds-icon-btn ds-icon-btn--ghost"
-                        :aria-label="`Remover ${v.sku}`"
-                        :disabled="v.unitsSold > 0"
-                        :title="v.unitsSold > 0 ? 'Variante com vendas não pode ser removida' : undefined"
-                        @click="removeVariant(index)"
-                      >
-                        <Trash2
-                          :size="16"
-                          :stroke-width="1.5"
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th
-                      scope="row"
-                      class="ds-text-medium"
-                    >
-                      Total
-                    </th>
-                    <td class="ds-table__td--numeric ds-text-medium">
-                      {{ formatNumber(allocated) }}
-                    </td>
-                    <td colspan="2" />
-                  </tr>
-                </tbody>
-              </table>
+
+            <!-- Criação: o produto escolhido entra com todo o saldo livre. -->
+            <div
+              v-if="isNew"
+              class="ds-card__body ds-stack--3"
+            >
+              <p
+                v-if="chosen"
+                class="ds-text-sm"
+              >
+                <strong>{{ chosen.name }}</strong> entra com {{ formatNumber(freeStockOf(chosen)) }} un.
+                ({{ chosen.variants.length }} {{ chosen.variants.length === 1 ? 'variação' : 'variações' }}).
+              </p>
+              <p
+                v-else
+                class="ds-hint"
+              >
+                Escolha o produto em "Dados do drop".
+              </p>
+              <div class="ds-field">
+                <label
+                  class="ds-label"
+                  for="d-max"
+                >Limite por cliente</label>
+                <input
+                  id="d-max"
+                  v-model.number="form.maxPerCustomer"
+                  class="ds-input ds-numeric"
+                  type="number"
+                  min="1"
+                  required
+                >
+              </div>
             </div>
+
+            <template v-else>
+              <div class="ds-table-scroll">
+                <table class="ds-table">
+                  <caption class="ds-sr-only">
+                    Produtos do catálogo do Drop neste evento
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        Produto
+                      </th>
+                      <th
+                        scope="col"
+                        class="ds-table__th--numeric"
+                      >
+                        Alocado
+                      </th>
+                      <th
+                        scope="col"
+                        class="ds-table__th--numeric"
+                      >
+                        Máx./cliente
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      v-for="row in productRows"
+                      :key="row.key"
+                    >
+                      <td>
+                        <span class="ds-stack--1">
+                          <span>{{ row.product?.name ?? row.sku }}</span>
+                          <span
+                            v-if="row.legacy"
+                            class="ds-text-xs ds-text-secondary"
+                          >Gravado no formato antigo: não conta para publicar.</span>
+                          <span
+                            v-else-if="row.sold"
+                            class="ds-text-xs ds-text-secondary"
+                          >{{ formatNumber(row.sold) }} vendidas</span>
+                        </span>
+                      </td>
+                      <td class="ds-table__td--numeric">
+                        {{ formatNumber(row.allocated) }}
+                      </td>
+                      <td class="ds-table__td--numeric">
+                        {{ formatNumber(row.maxPerCustomer) }}
+                      </td>
+                    </tr>
+                    <tr v-if="!productRows.length">
+                      <td
+                        colspan="3"
+                        class="ds-text-secondary ds-text-sm"
+                      >
+                        Nenhum produto ainda.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <form
+                class="ds-card__body ds-stack--3"
+                novalidate
+                @submit.prevent="addProduct.run()"
+              >
+                <div class="ds-field">
+                  <label
+                    class="ds-label"
+                    for="d-add-product"
+                  >Adicionar produto</label>
+                  <select
+                    id="d-add-product"
+                    v-model.number="adding.catalogProductId"
+                    class="ds-input"
+                  >
+                    <option
+                      value=""
+                      disabled
+                    >
+                      {{ addable.length ? 'Selecione' : 'Nenhum produto disponível no Drop' }}
+                    </option>
+                    <option
+                      v-for="c in addable"
+                      :key="c.id"
+                      :value="c.id"
+                    >
+                      {{ c.name }} · {{ formatNumber(freeStockOf(c)) }} un.
+                    </option>
+                  </select>
+                </div>
+                <div class="ds-field">
+                  <label
+                    class="ds-label"
+                    for="d-add-max"
+                  >Limite por cliente</label>
+                  <input
+                    id="d-add-max"
+                    v-model.number="adding.maxPerCustomer"
+                    class="ds-input ds-numeric"
+                    type="number"
+                    min="1"
+                  >
+                </div>
+                <p
+                  v-if="addProduct.error.value"
+                  class="ds-error"
+                  role="alert"
+                >
+                  <AlertCircle
+                    :size="16"
+                    :stroke-width="1.5"
+                    aria-hidden="true"
+                  />
+                  {{ addProduct.error.value.message }}
+                </p>
+                <button
+                  type="submit"
+                  class="ds-btn ds-btn--secondary ds-btn--sm ds-self-start"
+                  :disabled="addProduct.isPending.value || !addable.length"
+                  :aria-busy="addProduct.isPending.value"
+                >
+                  <Plus
+                    class="ds-btn__icon"
+                    :size="16"
+                    :stroke-width="1.5"
+                    aria-hidden="true"
+                  />
+                  Pôr no drop
+                </button>
+              </form>
+            </template>
             <p class="ds-hint ds-card__note">
-              <template v-if="baseProduct?.stockQuantity != null">
-                Estoque da vitrine disponível para alocar: {{ formatNumber(baseProduct.stockQuantity) }} un.
-              </template>
-              <template v-else>
-                Variantes salvam junto com o drop.
-              </template>
+              Cada produto entra com todo o saldo livre do catálogo do Drop. O limite por cliente não muda depois.
             </p>
           </article>
 

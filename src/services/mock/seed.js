@@ -232,9 +232,12 @@ export function createSeed(now = Date.now()) {
   ];
   const eventById = (id) => db['drop/drop-events'].find((e) => e.id === id);
 
+  // Participação = produto do catálogo do Drop (task 44) num evento. O principal do
+  // catálogo tem o mesmo número de ordem do produto transferido (109 → 1, 110 → 2…).
+  const catalogIdOf = (productId) => productId - 108;
   const dropProduct = (eventId, productId, sku, unitsAllocated, price) => ({
-    id: nextId('drop-products', 30), dropEventId: eventId, productId, sku, unitsAllocated, unitsSold: 0,
-    maxPerCustomer: 1, price, isActive: true, isDeleted: false, deletedAt: null, ...base(now - 10 * DAY),
+    id: nextId('drop-products', 30), dropEventId: eventId, productId, catalogProductId: catalogIdOf(productId), sku, unitsAllocated, unitsSold: 0,
+    maxPerCustomer: 1, price, isActive: true, isContractBlocked: false, isDeleted: false, deletedAt: null, ...base(now - 10 * DAY),
   });
   db['drop/drop-products'] = [
     dropProduct(1, 110, 'VCX-39', 60, 1299), dropProduct(1, 110, 'VCX-40', 80, 1299),
@@ -243,6 +246,25 @@ export function createSeed(now = Date.now()) {
     dropProduct(3, 109, 'CBK-75', 150, 449.90),
     dropProduct(4, 112, 'VCD-UN', 40, 399),
   ];
+
+  // Catálogo do Drop (task 44): um principal por produto transferido, já importado
+  // (sourceExportId preenchido), com uma variação por SKU das participações acima.
+  let catalogVariantId = 0;
+  db['drop/catalog-products'] = [109, 110, 111, 112].map((productId) => {
+    const p = db['store/products'].find((x) => x.id === productId);
+    const id = catalogIdOf(productId);
+    const rows = db['drop/drop-products'].filter((row) => row.catalogProductId === id);
+    return {
+      id, enterpriseId: ENTERPRISE_ID, storeProductId: productId, name: p.name, description: p.description,
+      isContractBlocked: false, isDeleted: false, deletedAt: null, sourceExportId: `seed-export-${productId}`,
+      isReturning: false, isReturned: false, sourceVariantIdsJson: JSON.stringify([productId * 10]),
+      variants: rows.map((row) => ({
+        id: (catalogVariantId += 1), catalogProductId: id, sku: row.sku, optionsJson: '{}', price: row.price,
+        quantityOnHand: row.unitsAllocated, quantityReserved: 0, sourceVariantId: productId * 10,
+      })),
+      ...base(now - 12 * DAY),
+    };
+  });
 
   const dropCoupon = (eventId, code, typeId, discountValue, maxDiscountCap, maxUses, usedCount, exclusive) => {
     const ev = eventById(eventId);

@@ -31,6 +31,7 @@ const ROUTES = [
   ['admin-invite', '/admin/convite'],
   ['admin-drops', '/admin/drops'],
   ['admin-drop-new', '/admin/drops/novo'],
+  ['admin-drop-catalog', '/admin/drops/catalogo'],
   ['admin-drop', '/admin/drops/:id'],
   ['admin-drop-tab', '/admin/drops/:id/:tab'],
   ['admin-live', '/admin/ao-vivo'],

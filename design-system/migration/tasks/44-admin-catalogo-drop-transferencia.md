@@ -2,6 +2,18 @@
 
 **Depende de:** 27 · **Combinar com:** 33 e 34 (mesma área do painel: produtos e estoque) · Fonte: [FluxoComercial.md](https://github.com/joseHenrique346/DRPCommerce-Backend/blob/main/Documentation/Drop/Application/FluxoComercial.md), "Catálogo e contrato" e "Transferência de estoque"
 
+## Andamento (01/12/2026)
+
+Feito, na branch `feat/drop-catalogo-transferencia`:
+
+- Serviços em `src/services/drop-catalog-api.js` (usage, catálogo paginado, transferir, associar, devolver).
+- "Transferir para o Drop" em `AdminCatalog.vue`: arquiva se preciso, chave de idempotência por confirmação, mensagens próprias para os 409.
+- Tela `AdminDropCatalog.vue` (`#/admin/drops/catalogo`): cotas, estados, "Pôr num drop", "Devolver à vitrine" e releitura a cada 5 s por até 2 min.
+- `AdminDropEditor.vue` sem `productId`: o drop nasce oculto, recebe o produto do catálogo do Drop e só depois fica visível (era o 409 `DropCatalog.ProductsRequired` ao criar um drop público). Publicar sem produto fica bloqueado na tela.
+- Mock `mock/drop-catalog.js` com as regras do back, incluindo a guarda de publicação e a recusa do CRUD de `drop-products`.
+
+Falta: criar produto direto no Drop, excluir do Drop, reativar após downgrade e histórico comercial.
+
 ## Funcionalidade alterada
 
 Um produto é **ou** de vitrine **ou** de Drop, nunca dos dois ao mesmo tempo. O lojista pode:
