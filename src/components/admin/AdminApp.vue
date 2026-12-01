@@ -123,8 +123,8 @@ const pageKey = computed(() => {
   return `${TAB_PAGES.has(name) ? `${name}/${params.id ?? ''}` : path}@${membershipKey.value}`;
 });
 
-// Nome da loja da sessão na topbar e "Ver loja", o endereço público dela (/nome-da-loja/).
-// "Ver loja" some sem slug conhecido.
+// Nome da loja da sessão na topbar e "Ver loja": a vitrine pública dela (/nome-da-loja/#/vitrine),
+// numa aba nova para o painel continuar aberto. "Ver loja" some sem slug conhecido.
 const storeName = ref('');
 const storeHome = ref('');
 watch(membershipKey, async (key) => {
@@ -140,7 +140,7 @@ watch(membershipKey, async (key) => {
   const enterprise = mine.find((e) => e.enterpriseId === currentEnterpriseId());
   storeName.value = enterprise?.tradeName ?? '';
   const slug = storefrontSlugOf(enterprise);
-  storeHome.value = slug ? storeHomePath(slug) : '';
+  storeHome.value = slug ? `${storeHomePath(slug)}#/vitrine` : '';
 }, { immediate: true });
 
 onMounted(async () => {
@@ -215,6 +215,8 @@ const logout = () => logoutEmployee().catch(() => {});
               v-if="storeHome"
               class="ds-btn ds-btn--ghost ds-btn--sm"
               :href="storeHome"
+              target="_blank"
+              rel="noopener"
             >Ver loja</a>
             <span
               class="ds-avatar"

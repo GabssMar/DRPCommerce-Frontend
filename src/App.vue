@@ -5,7 +5,7 @@ import { IS_MOCK } from './services/config';
 import { useDropQueue } from './composables/useDropQueue';
 import { dropPhase, getDropEvent, listPublicDrops, QUEUE_STATUS } from './services/client-api';
 import { useServerNow } from './composables/useNow';
-import { ADMIN_ENABLED, HAS_STORE } from './services/config';
+import { ADMIN_ENABLED, HAS_STORE, ON_STORE_PATH } from './services/config';
 import { currentEnterpriseId, isSignedIn, REALMS } from './services/session';
 import { getPublicStore, listMyEnterprises } from './services/admin-api';
 import { focusMain, href, isAdminRoute, navigate, redirect, route } from './router';
@@ -43,23 +43,35 @@ const SimulationPanel = SHOW_SIMULATION ? defineAsyncComponent(() => import('./c
 const PAGE_BY_ROUTE = { portal: 'portal', drop: 'detail', vitrine: 'vitrine', 'vitrine-category': 'vitrine', product: 'product', cart: 'cart' };
 const currentPage = computed(() => PAGE_BY_ROUTE[route.value.name] ?? route.value.name);
 const showAdmin = computed(() => ADMIN_ENABLED && isAdminRoute(route.value));
-// Página inicial (#/) conforme a sessão:
-//   cliente logado -> portal de drops (a sessão de cliente tem prioridade)
+// Raiz do site (www.drpcommerce.com.br/, sem slug no caminho) é a plataforma:
+//   cliente logado -> portal de drops (a sessão de cliente tem prioridade; só no dev, com loja fixa)
 //   lojista logado -> dashboard do painel (#/admin)
 //   ninguém logado -> página de visitas (LandingPage)
-// Sem sessão de cliente, #/entrar e #/criar-conta mostram o formulário e
-// qualquer outra rota da loja mostra o login; depois de entrar, a rota pedida
-// aparece. Com sessão de cliente, #/entrar e #/criar-conta voltam ao portal.
-// Fora de uma loja (www.drpcommerce.com.br/, sem slug no caminho) o site é a plataforma:
-// só a página de visitas e o painel. Cliente entra e compra pelo endereço da loja.
+// Fora de uma loja só existem a página de visitas e o painel. Cliente entra e compra pelo endereço da loja.
+//
+// Endereço da loja (/nome-da-loja/): aberto a quem não entrou. Drops, vitrine, produto e
+// sacola (local) são públicos. Conta, checkout, inscrição e lista de espera mostram o login,
+// e entrar na fila também pede login (loginAsked); depois de entrar, a tela pedida aparece.
+// A sessão de lojista não desvia a loja para o painel: "Ver loja" do painel abre a loja.
+// Com sessão de cliente, #/entrar e #/criar-conta voltam ao portal.
 const GUEST_ROUTES = ['login', 'register'];
+const LOGIN_PAGES = ['checkout', 'drop-registration', 'drop-waitlist', 'account', 'account-orders', 'account-order', 'account-notifications', 'account-addresses', 'account-security'];
 const customerSignedIn = computed(() => HAS_STORE && isSignedIn(REALMS.storefront));
 const employeeSignedIn = computed(() => ADMIN_ENABLED && isSignedIn(REALMS.backoffice));
-const showGuest = computed(() => !customerSignedIn.value || GUEST_ROUTES.includes(route.value.name));
+const loginAsked = ref(false);
+watch(route, () => {
+  loginAsked.value = false;
+});
+const showGuest = computed(() => {
+  if (GUEST_ROUTES.includes(route.value.name)) return true;
+  if (customerSignedIn.value) return false;
+  if (!HAS_STORE || (!ON_STORE_PATH && route.value.name === 'portal')) return true;
+  return loginAsked.value || LOGIN_PAGES.includes(route.value.name);
+});
 watch([customerSignedIn, employeeSignedIn, route], ([customer, employee, r]) => {
   if (!HAS_STORE && !isAdminRoute(r) && r.name !== 'portal') navigate('/');
   else if (customer && GUEST_ROUTES.includes(r.name)) navigate('/');
-  else if (!customer && employee && r.name === 'portal' && r.path === '/') navigate('/admin');
+  else if (!customer && employee && !ON_STORE_PATH && r.name === 'portal' && r.path === '/') navigate('/admin');
 }, { immediate: true });
 
 // Título da aba: o nome da plataforma até alguém entrar; depois, o nome da loja.
@@ -67,7 +79,7 @@ watch([customerSignedIn, employeeSignedIn, route], ([customer, employee, r]) => 
 //   painel: a loja da sessão da equipe (enterprises/mine + EnterpriseId do token)
 const PLATFORM_NAME = 'DRP Commerce';
 const storeName = ref('');
-watch([showAdmin, customerSignedIn, employeeSignedIn], async ([admin, customer, employee], _, onCleanup) => {
+watch([showAdmin, employeeSignedIn], async ([admin, employee], _, onCleanup) => {
   let stale = false;
   onCleanup(() => {
     stale = true;
@@ -78,7 +90,7 @@ watch([showAdmin, customerSignedIn, employeeSignedIn], async ([admin, customer, 
       const mine = await listMyEnterprises();
       const id = currentEnterpriseId();
       name = (mine.find((e) => e.enterpriseId === id) ?? mine[0])?.tradeName ?? '';
-    } else if (!admin && customer) {
+    } else if (!admin && HAS_STORE) {
       name = (await getPublicStore())?.tradeName ?? '';
     }
   } catch {
@@ -161,8 +173,13 @@ watch([selectedEventId, currentPage], ([eventId, page]) => {
 
 const phase = computed(() => dropPhase(dropEvent.value, now.value));
 
-// Fila (task 17): storefront/{slug}/drop/events/{id}/queue, só no detalhe do drop.
-const queueEventId = computed(() => (currentPage.value === 'detail' ? selectedEventId.value : null));
+// Fila (task 17): storefront/{slug}/drop/events/{id}/queue, só no detalhe do drop e com login
+// (a fila é por cliente). Sem login, "Entrar na fila" abre o login no lugar da tela.
+const queueEventId = computed(() => (currentPage.value === 'detail' && customerSignedIn.value ? selectedEventId.value : null));
+const joinQueue = (cpf) => {
+  if (customerSignedIn.value) queue.join(cpf);
+  else loginAsked.value = true;
+};
 const queue = useDropQueue(queueEventId, now);
 const queueStatusId = computed(() => queue.entry.value?.queueEntryStatusId ?? null);
 
@@ -359,6 +376,7 @@ const dropBadge = computed(() => {
 
       <div class="ds-cluster ds-cluster--2">
         <a
+          v-if="customerSignedIn"
           class="ds-icon-btn"
           :href="href('/conta/notificacoes')"
           aria-label="Notificações"
@@ -386,6 +404,7 @@ const dropBadge = computed(() => {
           {{ bagCount }}
         </button>
         <a
+          v-if="customerSignedIn"
           class="ds-icon-btn"
           :href="href('/conta')"
           aria-label="Minha conta"
@@ -397,6 +416,11 @@ const dropBadge = computed(() => {
             aria-hidden="true"
           />
         </a>
+        <a
+          v-else
+          class="ds-btn ds-btn--primary ds-btn--sm"
+          :href="href('/entrar')"
+        >Entrar</a>
         <span class="ds-badge ds-badge--inverse">{{ environmentLabel }}</span>
       </div>
     </header>
@@ -542,7 +566,7 @@ const dropBadge = computed(() => {
               :is-joining="queue.isJoining.value"
               :join-error="queue.joinError.value"
               :reconnecting="queue.reconnecting.value"
-              @join="queue.join"
+              @join="joinQueue"
               @checkout="isCheckoutOpen = true"
             />
 

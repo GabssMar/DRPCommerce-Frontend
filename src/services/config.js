@@ -54,6 +54,9 @@ const pathSlug = () => {
 export const STORE_SLUG = normalizeSlug(env.VITE_STORE_SLUG) || pathSlug() || MOCK_STORE_SLUG;
 // A página está dentro de uma loja (cliente compra, entra e acompanha pedidos).
 export const HAS_STORE = Boolean(STORE_SLUG);
+// O endereço tem o nome da loja (/nome-da-loja/). Na raiz do site é a plataforma, mesmo
+// quando o dev fixa uma loja (VITE_STORE_SLUG ou mock): a raiz mostra a página de visitas.
+export const ON_STORE_PATH = Boolean(pathSlug());
 
 // Endereço público da loja: /nome-da-loja/ (o hash da rota vem depois).
 export const storeHomePath = (slug = STORE_SLUG) => (slug ? `/${encodeURIComponent(slug)}/` : '/');

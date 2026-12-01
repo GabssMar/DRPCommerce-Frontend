@@ -227,6 +227,28 @@ const DROP_STEPS = [
         </article>
 
         <article
+          v-else
+          class="ds-card ds-stack--4"
+        >
+          <div class="ds-cluster ds-cluster--2">
+            <span class="ds-icon-tile">
+              <UserRound
+                :size="20"
+                :stroke-width="1.5"
+                aria-hidden="true"
+              />
+            </span>
+            <h3 class="ds-card__title">
+              Sou cliente
+            </h3>
+          </div>
+          <p class="ds-text-sm ds-text-secondary">
+            Cada loja tem o próprio endereço, e a sua conta de cliente é dessa loja. Entre pelo link que a loja divulga,
+            no formato <strong>drpcommerce.com.br/nome-da-loja</strong>: lá você vê a vitrine e os drops, entra ou cria sua conta.
+          </p>
+        </article>
+
+        <article
           v-if="ADMIN_ENABLED"
           class="ds-card ds-stack--4"
         >

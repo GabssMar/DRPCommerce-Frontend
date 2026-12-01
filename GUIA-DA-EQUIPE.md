@@ -23,15 +23,16 @@ Uma loja virtual com três áreas no mesmo app:
 - **Vitrine**: loja do dia a dia, sem fila (catálogo, sacola e checkout).
 - **Painel do administrador** (`#/admin`): o lojista acompanha vendas e gerencia drops, produtos, cupons, pedidos, clientes e equipe.
 
-O cliente tem ainda a área **Minha conta** (perfil, pedidos, notificações). A loja exige login. A página inicial (`#/`) depende da sessão:
+O cliente tem ainda a área **Minha conta** (perfil, pedidos, notificações).
 
-| Quem abre `#/` | Vai para |
+A **raiz do site** (`/`, sem nome de loja) é a plataforma. A página inicial depende da sessão:
+
+| Quem abre `/#/` | Vai para |
 |---|---|
-| Ninguém logado | Página de apresentação (`LandingPage.vue`) |
-| Cliente logado | Portal de drops (a sessão de cliente tem prioridade se as duas existirem) |
+| Ninguém logado | Página de apresentação (`LandingPage.vue`). O cartão "Sou cliente" explica que o cliente entra pelo endereço da loja |
 | Só o lojista logado | Dashboard do painel (`#/admin`) |
 
-Sem sessão de cliente, `#/entrar` e `#/criar-conta` mostram o formulário e qualquer outra rota da loja mostra o login; depois de entrar, a rota pedida aparece. A regra fica num `watch` em `App.vue`.
+A **loja** (`/nome-da-loja/`) é aberta a quem não fez login: drops, detalhe do drop, vitrine, produto e sacola (guardada no navegador até o login). Pedem login: Minha conta, checkout, inscrição prévia, lista de espera e entrar na fila. Nesses casos aparece o formulário e, depois de entrar, a tela pedida. A sessão de lojista não desvia a loja para o painel. O "Ver loja" do painel abre `/nome-da-loja/#/vitrine` numa aba nova. As regras ficam em `App.vue` (`showGuest` e o `watch` logo abaixo).
 
 ---
 
