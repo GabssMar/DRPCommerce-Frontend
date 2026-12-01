@@ -14,9 +14,13 @@ Agrupar conteúdo relacionado em uma superfície elevada. **É o componente estr
 ├── .ds-card__header
 │   ├── .ds-card__title  (+ .ds-card__subtitle)
 │   └── .ds-card__actions   → .ds-icon-btn
-├── (conteúdo)
+├── (conteúdo)            → em --flush: .ds-card__body
 └── .ds-card__footer
 ```
+
+Em `--flush` o card não tem padding: tabelas e imagens sangram até a borda. O conteúdo que
+**não** sangra (um formulário curto abaixo da tabela, um resumo) vai em `.ds-card__body`, que
+devolve o recuo lateral do `__header` (`--ds-space-6`) e respiro vertical `--ds-space-4`.
 
 ## Variantes
 

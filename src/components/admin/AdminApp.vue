@@ -22,6 +22,7 @@ const RequestLog = SHOW_REQUEST_LOG ? defineAsyncComponent(() => import('./Reque
 const AdminDashboard = defineAsyncComponent(() => import('./AdminDashboard.vue'));
 const AdminDrops = defineAsyncComponent(() => import('./AdminDrops.vue'));
 const AdminDropEditor = defineAsyncComponent(() => import('./AdminDropEditor.vue'));
+const AdminDropCatalog = defineAsyncComponent(() => import('./AdminDropCatalog.vue'));
 const AdminEngagement = defineAsyncComponent(() => import('./AdminEngagement.vue'));
 const AdminLive = defineAsyncComponent(() => import('./AdminLive.vue'));
 const AdminOrders = defineAsyncComponent(() => import('./AdminOrders.vue'));
@@ -44,7 +45,7 @@ const PlanSignup = defineAsyncComponent(() => import('../plans/PlanSignup.vue'))
 // para perfis (só o dono principal acessa).
 const SECTIONS = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, routes: ['admin-dashboard'] },
-  { label: 'Drops', path: '/admin/drops', icon: Rocket, routes: ['admin-drops', 'admin-drop', 'admin-drop-new', 'admin-drop-tab'], permission: 'drop.events.view' },
+  { label: 'Drops', path: '/admin/drops', icon: Rocket, routes: ['admin-drops', 'admin-drop', 'admin-drop-new', 'admin-drop-tab', 'admin-drop-catalog'], permission: 'drop.events.view' },
   { label: 'Drop ao vivo', path: '/admin/ao-vivo', icon: Radio, routes: ['admin-live'], permission: 'drop.events.view' },
   { label: 'Pedidos', path: '/admin/pedidos', icon: Receipt, routes: ['admin-orders'], permission: 'orders.view' },
   { label: 'Catálogo', path: '/admin/catalogo', icon: Package, routes: ['admin-catalog', 'admin-categories', 'admin-product', 'admin-coupons', 'admin-suppliers'], permission: ['products.view', 'categories.view', 'coupons.view', 'suppliers.manage'] },
@@ -64,6 +65,7 @@ const PAGES = {
   'admin-dashboard': AdminDashboard,
   'admin-drops': AdminDrops,
   'admin-drop-new': AdminDropEditor,
+  'admin-drop-catalog': AdminDropCatalog,
   'admin-drop': AdminDropEditor,
   'admin-drop-tab': AdminEngagement,
   'admin-live': AdminLive,

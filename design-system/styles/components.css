@@ -849,6 +849,8 @@
   padding: var(--ds-space-5) var(--ds-space-6) var(--ds-space-2);
 }
 .ds-card__note { padding: var(--ds-space-3) var(--ds-space-6) var(--ds-space-5); }
+/* Conteúdo que não sangra dentro de card --flush (form curto, resumo). */
+.ds-card--flush > .ds-card__body { padding: var(--ds-space-4) var(--ds-space-6); }
 
 /* ---------------------------------------------------------- CHART-BARS ---
    Barras no tempo em SVG inline. Uma série, ou duas empilhadas (drop sobre

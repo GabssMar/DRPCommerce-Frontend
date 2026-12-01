@@ -1,15 +1,17 @@
 <script setup>
-import { computed } from 'vue';
-import { Package, Plus } from '@lucide/vue';
-import { useAsync } from '../../composables/useAsync';
+import { computed, ref } from 'vue';
+import { AlertCircle, ArrowRightLeft, Package, Plus } from '@lucide/vue';
+import { useAction, useAsync } from '../../composables/useAsync';
 import { usePagedSearch } from '../../composables/usePagedSearch';
 import { usePermissions } from '../../composables/usePermissions';
 import { href, navigate } from '../../router';
 import { admin } from '../../services/admin-api';
-import { searchProducts } from '../../services/admin-catalog-api';
+import { searchProducts, setProductActive } from '../../services/admin-catalog-api';
+import { getDropCatalogUsage, TRANSFER_MESSAGES, transferProductToDrop } from '../../services/drop-catalog-api';
 import { brl, formatNumber } from '../../services/format';
 import CatalogTabs from './CatalogTabs.vue';
 import LoadState from '../ui/LoadState.vue';
+import ModalDialog from '../ui/ModalDialog.vue';
 import PaginationNav from '../ui/PaginationNav.vue';
 
 // E7 · Catálogo (task 33): busca paginada no back (GET products/search). A edição
@@ -50,6 +52,46 @@ const situation = (p) => {
 const skuOf = (p) => (p.hasVariants ? `${p.variants.filter((v) => !v.isDefault).length} SKUs` : p.sku);
 
 const openProduct = (id) => navigate(`/admin/catalogo/produtos/${id}`);
+
+// ------------------------------------------------- transferir para o Drop ---
+// Task 44: o saldo inteiro sai da vitrine e vai para o catálogo do Drop. A chave de
+// idempotência nasce ao abrir a confirmação e é reaproveitada em nova tentativa, para
+// um erro de rede nunca transferir duas vezes. A revisão do contrato vem de `usage`.
+const transferring = ref(null); // { product, idempotencyKey }
+const transferredName = ref('');
+const usage = useAsync(getDropCatalogUsage, { immediate: false });
+
+const transfer = useAction(async () => {
+  const { product, idempotencyKey } = transferring.value;
+  const plan = usage.data.value ?? await usage.reload();
+  if (!plan) throw usage.error.value ?? new Error('Não foi possível ler o plano. Tente de novo.');
+  if (!plan.allowsDrop) throw new Error('O plano atual não inclui o Drop.');
+  // O back só transfere produto arquivado: a confirmação arquiva antes.
+  if (product.isActive) await setProductActive(product.id, false);
+  try {
+    await transferProductToDrop(product.id, { idempotencyKey, expectedContractRevision: plan.contractRevision });
+  } catch (error) {
+    // Revisão desatualizada: relê o contrato para a próxima confirmação já ir com a nova.
+    if (error.code === 'DropStock.ContractChanged') usage.reload();
+    search.reload();
+    throw error;
+  }
+  transferredName.value = product.name;
+  transferring.value = null;
+  search.reload();
+});
+
+const openTransfer = (product) => {
+  transferredName.value = '';
+  transfer.error.value = null;
+  transferring.value = { product, idempotencyKey: crypto.randomUUID() };
+  usage.reload();
+};
+
+const transferError = computed(() => {
+  const error = transfer.error.value;
+  return error ? TRANSFER_MESSAGES[error.code] ?? error.message : '';
+});
 </script>
 
 <template>
@@ -183,6 +225,15 @@ const openProduct = (id) => navigate(`/admin/catalogo/produtos/${id}`);
     </select>
   </div>
 
+  <p
+    v-if="transferredName"
+    class="ds-hint ds-text-success"
+    role="status"
+  >
+    {{ transferredName }} está sendo transferido para o Drop. Em até um minuto ele aparece no
+    <a :href="href('/admin/drops/catalogo')">catálogo do Drop</a>.
+  </p>
+
   <div class="ds-card ds-card--flush">
     <LoadState
       :is-loading="search.isLoading.value"
@@ -249,6 +300,9 @@ const openProduct = (id) => navigate(`/admin/catalogo/produtos/${id}`);
               <th scope="col">
                 Situação
               </th>
+              <th scope="col">
+                <span class="ds-sr-only">Ações</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -295,6 +349,29 @@ const openProduct = (id) => navigate(`/admin/catalogo/produtos/${id}`);
               <td>
                 <span :class="['ds-badge', `ds-badge--${situation(p).tone}`]">{{ situation(p).label }}</span>
               </td>
+              <td>
+                <button
+                  v-if="!p.isTransferredToDrop"
+                  type="button"
+                  class="ds-btn ds-btn--ghost ds-btn--sm"
+                  :disabled="!can('products.edit')"
+                  :title="denied('products.edit', 'transferir produtos')"
+                  @click="openTransfer(p)"
+                >
+                  <ArrowRightLeft
+                    class="ds-btn__icon"
+                    :size="16"
+                    :stroke-width="1.5"
+                    aria-hidden="true"
+                  />
+                  Transferir para o Drop
+                </button>
+                <a
+                  v-else
+                  class="ds-btn ds-btn--ghost ds-btn--sm"
+                  :href="href('/admin/drops/catalogo')"
+                >Ver no Drop</a>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -309,4 +386,67 @@ const openProduct = (id) => navigate(`/admin/catalogo/produtos/${id}`);
       </div>
     </LoadState>
   </div>
+
+  <ModalDialog
+    v-if="transferring"
+    :title="`Transferir ${transferring.product.name} para o Drop?`"
+    @close="transferring = null"
+  >
+    <div class="ds-stack--3 ds-text-sm">
+      <p>O produto sai da vitrine e passa a ser vendido só em drops:</p>
+      <ul class="ds-stack--2">
+        <li v-if="transferring.product.isActive">
+          Ele é <strong>arquivado</strong> na vitrine antes da transferência.
+        </li>
+        <li>
+          O saldo <strong>inteiro</strong> vai para o catálogo do Drop
+          ({{ tracked(transferring.product).length ? `${formatNumber(availableOf(transferring.product))} un.` : 'sem controle de estoque' }}).
+        </li>
+        <li>A transferência não é instantânea: leva até um minuto para o produto aparecer no catálogo do Drop.</li>
+        <li>Para vender de novo na vitrine, devolva o produto pelo catálogo do Drop quando ele não estiver em nenhum drop ativo ou futuro.</li>
+      </ul>
+      <p
+        v-if="usage.data.value && !usage.data.value.allowsDrop"
+        class="ds-error"
+        role="alert"
+      >
+        <AlertCircle
+          :size="16"
+          :stroke-width="1.5"
+          aria-hidden="true"
+        />
+        O plano atual não inclui o Drop.
+      </p>
+      <p
+        v-if="transferError"
+        class="ds-error"
+        role="alert"
+      >
+        <AlertCircle
+          :size="16"
+          :stroke-width="1.5"
+          aria-hidden="true"
+        />
+        {{ transferError }}
+      </p>
+    </div>
+    <template #footer>
+      <button
+        type="button"
+        class="ds-btn ds-btn--ghost"
+        @click="transferring = null"
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        class="ds-btn ds-btn--primary"
+        :disabled="transfer.isPending.value || usage.isLoading.value || usage.data.value?.allowsDrop === false"
+        :aria-busy="transfer.isPending.value"
+        @click="transfer.run()"
+      >
+        {{ transferError ? 'Tentar de novo' : 'Transferir' }}
+      </button>
+    </template>
+  </ModalDialog>
 </template>

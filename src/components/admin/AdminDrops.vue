@@ -38,18 +38,24 @@ const rows = computed(() => (data.data.value ?? []).filter((e) => {
     <h1 class="ds-title ds-title--lg">
       Drops
     </h1>
-    <a
-      class="ds-btn ds-btn--primary"
-      :href="href('/admin/drops/novo')"
-    >
-      <Plus
-        class="ds-btn__icon"
-        :size="16"
-        :stroke-width="1.5"
-        aria-hidden="true"
-      />
-      Novo drop
-    </a>
+    <div class="ds-cluster ds-cluster--2">
+      <a
+        class="ds-btn ds-btn--secondary"
+        :href="href('/admin/drops/catalogo')"
+      >Catálogo do Drop</a>
+      <a
+        class="ds-btn ds-btn--primary"
+        :href="href('/admin/drops/novo')"
+      >
+        <Plus
+          class="ds-btn__icon"
+          :size="16"
+          :stroke-width="1.5"
+          aria-hidden="true"
+        />
+        Novo drop
+      </a>
+    </div>
   </div>
 
   <div class="ds-toolbar">

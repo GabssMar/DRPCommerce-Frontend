@@ -8,6 +8,7 @@ import { createCartMock } from './cart';
 import { createCheckoutMock } from './checkout';
 import { createIntegrationsMock } from './integrations';
 import { createDropQueueMock } from './drop-queue';
+import { createDropCatalogMock } from './drop-catalog';
 import { serverNow } from '../clock';
 import { getAccessToken, REALMS } from '../session';
 
@@ -73,6 +74,10 @@ export const mockStoreControl = {
 };
 
 const plans = createPlansMock({ data: () => data(), raw: (body, status) => raw(body, status), problem: (...a) => problem(...a), nowIso });
+const dropCatalog = createDropCatalogMock({
+  data: () => data(), raw: (body, status) => raw(body, status), problem: (...a) => problem(...a), nowIso,
+  contractRevision: () => plans.state().revision,
+});
 
 // Identidade a partir do token "mock-storefront-customer-12" / "mock-backoffice-employee-1".
 // Token da equipe sem loja escolhida termina em "-global" (o id é o do usuário).
@@ -1559,6 +1564,12 @@ export function mockFetch(method, url, body, headers) {
   }
   if (rest.startsWith('storefront/')) return problem(404, 'Enterprise.Unavailable', 'Loja indisponível.');
 
+  // Catálogo do Drop e transferência de estoque (task 44): só a equipe da loja.
+  if (who?.realm === 'backoffice') {
+    const commercial = dropCatalog.route(service, method, rest, body, query);
+    if (commercial) return commercial;
+  }
+
   if (service === 'store') {
     const special = storeBackoffice(method, rest, body, who, query);
     if (special) return special;
@@ -1576,6 +1587,8 @@ export function mockFetch(method, url, body, headers) {
     if (DROP_PURCHASE_CRUD.has(`${service}/${resource}`) && CRUD_WRITES.has(action)) {
       return problem(403, 'DropPurchase.UseWorkflow', 'Use a fila e as reservas controladas; o CRUD não confirma compras.');
     }
+    const guard = service === 'drop' && dropCatalog.guardCrud(resource, action, body);
+    if (guard) return guard;
     const result = crud(`${service}/${resource}`, action, param, body);
     if (result) return result;
   }
