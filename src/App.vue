@@ -20,6 +20,7 @@ import EventPortal from './components/EventPortal.vue';
 import StoreShowcase from './components/StoreShowcase.vue';
 import StoreProductDetail from './components/StoreProductDetail.vue';
 import StoreCart from './components/StoreCart.vue';
+import StoreCartGuest from './components/StoreCartGuest.vue';
 import StoreCheckout from './components/StoreCheckout.vue';
 import DropRegistration from './components/drop/DropRegistration.vue';
 import DropWaitlist from './components/drop/DropWaitlist.vue';
@@ -50,7 +51,7 @@ const showAdmin = computed(() => ADMIN_ENABLED && isAdminRoute(route.value));
 // Fora de uma loja só existem a página de visitas e o painel. Cliente entra e compra pelo endereço da loja.
 //
 // Endereço da loja (/nome-da-loja/): aberto a quem não entrou. Drops, vitrine, produto e
-// sacola (local) são públicos. Conta, checkout, inscrição e lista de espera mostram o login,
+// sacola (local, StoreCartGuest) são públicos. Conta, checkout, inscrição e lista de espera mostram o login,
 // e entrar na fila também pede login (loginAsked); depois de entrar, a tela pedida aparece.
 // A sessão de lojista não desvia a loja para o painel: "Ver loja" do painel abre a loja.
 // Com sessão de cliente, #/entrar e #/criar-conta voltam ao portal.
@@ -451,6 +452,11 @@ const dropBadge = computed(() => {
         v-else-if="currentPage === 'product'"
         :slug="route.params.slug"
         @open-bag="goToCart"
+      />
+
+      <StoreCartGuest
+        v-else-if="currentPage === 'cart' && !customerSignedIn"
+        @continue-shopping="goToVitrine"
       />
 
       <StoreCart

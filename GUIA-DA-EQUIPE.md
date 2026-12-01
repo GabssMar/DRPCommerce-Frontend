@@ -32,7 +32,7 @@ A **raiz do site** (`/`, sem nome de loja) é a plataforma. A página inicial de
 | Ninguém logado | Página de apresentação (`LandingPage.vue`). O cartão "Sou cliente" explica que o cliente entra pelo endereço da loja |
 | Só o lojista logado | Dashboard do painel (`#/admin`) |
 
-A **loja** (`/nome-da-loja/`) é aberta a quem não fez login: drops, detalhe do drop, vitrine, produto e sacola (guardada no navegador até o login). Pedem login: Minha conta, checkout, inscrição prévia, lista de espera e entrar na fila. Nesses casos aparece o formulário e, depois de entrar, a tela pedida. A sessão de lojista não desvia a loja para o painel. O "Ver loja" do painel abre `/nome-da-loja/#/vitrine` numa aba nova. As regras ficam em `App.vue` (`showGuest` e o `watch` logo abaixo).
+A **loja** (`/nome-da-loja/`) é aberta a quem não fez login: drops, detalhe do drop, vitrine, produto e sacola. Sem login, a sacola fica no navegador e aparece em `StoreCartGuest.vue` (nome, foto e preço vêm da página pública do produto); no login, os itens vão para o carrinho do servidor. Pedem login: Minha conta, checkout, inscrição prévia, lista de espera e entrar na fila. Nesses casos aparece o formulário e, depois de entrar, a tela pedida. A sessão de lojista não desvia a loja para o painel. O "Ver loja" do painel abre `/nome-da-loja/#/vitrine` numa aba nova. As regras ficam em `App.vue` (`showGuest` e o `watch` logo abaixo).
 
 ---
 
