@@ -57,6 +57,8 @@ Proporção fixa 16:10 (sem salto de layout enquanto a imagem carrega) e fundo `
 
 Use dentro de `.ds-grid--products` (5 por linha no desktop; 4 até 1280px, 3 até 1024px, 2 até 768px, 1 até 400px). As colunas são fixas: um produto sozinho não estica até a largura toda, então a foto nunca fica gigante. O card é compacto (padding `--ds-space-4`, título `--ds-text-lg`, preço `--ds-text-xl`) e a descrição em `.ds-card__desc` corta em 2 linhas, para nome e preço ficarem sempre visíveis.
 
+No portal de drops, os cards ficam em `.ds-grid--drops` (`auto-fill`, mínimo 240px): pelo mesmo motivo, um drop sozinho fica na largura de um card, e não na da tela.
+
 ## Card em pilha
 
 Com `ds-stack--N` no próprio card, o gap espaça as partes: o `__header` perde a margem inferior e o `__footer` é empurrado para o fim (`margin-top: auto`). Em grid, os rodapés de cards vizinhos ficam alinhados mesmo com títulos de tamanhos diferentes.

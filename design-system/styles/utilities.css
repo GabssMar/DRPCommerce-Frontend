@@ -88,6 +88,10 @@
 @media (max-width: 768px)  { .ds-grid--products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-3); } }
 @media (max-width: 400px)  { .ds-grid--products { grid-template-columns: minmax(0, 1fr); } }
 
+/* Portal de drops: auto-fill guarda as colunas vazias, então um drop sozinho fica
+   na largura de um card (a foto quadrada não ocupa a tela inteira). */
+.ds-grid--drops { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
 @media (max-width: 1024px) {
   /* minmax(0, …): conteúdo largo não estoura a coluna (sem scroll horizontal em 360px). */
   .ds-grid--sidebar { grid-template-columns: minmax(0, 1fr); }

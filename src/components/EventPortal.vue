@@ -144,7 +144,7 @@ const statusFor = (event) => {
 
         <div
           v-else
-          class="ds-grid ds-grid--3"
+          class="ds-grid ds-grid--drops"
         >
           <article
             v-for="event in events"
