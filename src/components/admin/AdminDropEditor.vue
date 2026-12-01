@@ -485,7 +485,7 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
                 >Capa (card do portal)</label>
                 <img
                   v-if="form.coverImageUrl"
-                  class="ds-card__media"
+                  class="ds-card__media ds-card__media--product"
                   :src="form.coverImageUrl"
                   alt="Capa atual"
                 >
@@ -503,13 +503,13 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
                 >Banner (página do drop)</label>
                 <img
                   v-if="form.bannerImageUrl"
-                  class="ds-card__media"
+                  class="ds-card__media ds-card__media--product"
                   :src="form.bannerImageUrl"
                   alt="Banner atual"
                 >
                 <div
                   v-else
-                  class="ds-card__media ds-card__media--placeholder ds-stack--2"
+                  class="ds-card__media ds-card__media--product ds-card__media--placeholder ds-stack--2"
                 >
                   <ImageOff
                     :size="20"
@@ -911,7 +911,7 @@ const discountLabel = (c) => (c.dropCouponTypeId === 1
             <div class="ds-card ds-card--tight ds-stack--2">
               <img
                 v-if="form.coverImageUrl"
-                class="ds-card__media"
+                class="ds-card__media ds-card__media--product"
                 :src="form.coverImageUrl"
                 alt=""
               >

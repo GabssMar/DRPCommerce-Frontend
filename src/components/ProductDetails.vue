@@ -64,7 +64,7 @@ const features = [
   >
     <figure class="ds-card ds-card--flush ds-animate-in">
       <img
-        class="ds-card__media"
+        class="ds-card__media ds-card__media--product"
         :src="event.bannerImageUrl || event.coverImageUrl"
         :alt="event.name"
       >

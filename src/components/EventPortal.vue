@@ -153,7 +153,7 @@ const statusFor = (event) => {
             @click="emit('select-event', event.id)"
           >
             <img
-              class="ds-card__media"
+              class="ds-card__media ds-card__media--product"
               :src="event.coverImageUrl"
               :alt="event.name"
               loading="lazy"

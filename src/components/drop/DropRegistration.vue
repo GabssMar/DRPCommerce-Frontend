@@ -155,7 +155,7 @@ const cancel = useAction(async () => {
         <div class="ds-stack--6">
           <article class="ds-card ds-card--flush">
             <img
-              class="ds-card__media"
+              class="ds-card__media ds-card__media--product"
               :src="event.bannerImageUrl || event.coverImageUrl"
               :alt="`Produto do ${event.name}`"
             >
