@@ -144,6 +144,15 @@ const addToBag = ({ productId, variantId, slug, quantity = 1 }) => {
   return enqueue(async () => commit(await addCartItem({ productId, variantId, quantity })));
 };
 
+// Sacola local (sem login): a tela StoreCartGuest muda quantidade e remove pelo SKU.
+const setLocalQuantity = (variantId, quantity) => {
+  const next = Math.max(1, Math.min(MAX_PER_ORDER, quantity));
+  local.value = local.value.map((i) => (i.variantId === variantId ? { ...i, quantity: next } : i));
+};
+const removeLocal = (variantId) => {
+  local.value = local.value.filter((i) => i.variantId !== variantId);
+};
+
 const updateQuantity = (itemId, quantity) => enqueue(async () => commit(await updateCartItem(itemId, quantity)));
 const removeItems = (itemIds) => enqueue(async () => commit(await removeCartItems(itemIds)));
 const setSelection = (itemIds, selected) => enqueue(async () => commit(await setCartSelection({ itemIds, selected })));
@@ -175,7 +184,7 @@ const removeCoupon = () => enqueue(async () => {
 
 export function useBag() {
   return {
-    cart, items, couponCode, isLoading, error, migrationNotice, signedIn,
+    cart, items, couponCode, isLoading, error, migrationNotice, signedIn, local, setLocalQuantity, removeLocal,
     bagCount, quantityOf, hasProduct,
     loadCart, addToBag, updateQuantity, removeItems, setSelection, awaitStock, clearBag, applyCoupon, removeCoupon,
   };
